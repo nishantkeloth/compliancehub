@@ -1348,7 +1348,9 @@ function RowActions({
       setError("Please choose a reason.");
       return;
     }
-    if (requestKind === "replace" && !incomingCrewId) {
+    // Only a Replace needs an incoming person picked. An Assign (from Available /
+    // Other Location Candidates) already IS the incoming person, so skip the check.
+    if (!showAssign && requestKind === "replace" && !incomingCrewId) {
       setError("Pick who's replacing them, or switch to “Unassign only”.");
       return;
     }
