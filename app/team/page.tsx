@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { can, getEffectiveAccess } from "@/lib/rbac";
 import NewMemberForm from "./new-member-form";
 import MemberRow from "./member-row";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export default async function TeamPage() {
   const supabase = await createClient();
@@ -21,6 +22,26 @@ export default async function TeamPage() {
     .select("id, full_name, status, roles(name)")
     .eq("org_id", access.orgId)
     .order("full_name");
+
+  // Last sign-in time lives in Supabase Auth (not in profiles). The page is
+  // already gated by team.view above, so reading it with the service client
+  // is safe; we only keep the ids of this org's members.
+  const memberIds = new Set((members ?? []).map((m: any) => m.id));
+  const lastSignIn = new Map<string, string | null>();
+  try {
+    const admin = createAdminClient();
+    const PER_PAGE = 1000;
+    for (let page = 1; page <= 20; page++) {
+      const { data, error } = await admin.auth.admin.listUsers({ page, perPage: PER_PAGE });
+      if (error || !data) break;
+      for (const u of data.users) {
+        if (memberIds.has(u.id)) lastSignIn.set(u.id, u.last_sign_in_at ?? null);
+      }
+      if (data.users.length < PER_PAGE) break;
+    }
+  } catch {
+    // Non-fatal: the list still renders, just without login times.
+  }
 
   const { data: roles } = await supabase
     .from("roles")
@@ -55,7 +76,7 @@ export default async function TeamPage() {
         {(members ?? []).map((m: any) => (
           <MemberRow
             key={m.id}
-            member={{ id: m.id, full_name: m.full_name, status: m.status, roleName: m.roles?.name ?? "—" }}
+            member={{ id: m.id, full_name: m.full_name, status: m.status, roleName: m.roles?.name ?? "—", lastSignInAt: lastSignIn.get(m.id) ?? null }}
             isSelf={m.id === user.id}
             canManageStatus={canManageStatus}
           />

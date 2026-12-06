@@ -8,7 +8,7 @@ export default function MemberRow({
   isSelf,
   canManageStatus,
 }: {
-  member: { id: string; full_name: string | null; roleName: string; status: string };
+  member: { id: string; full_name: string | null; roleName: string; status: string; lastSignInAt: string | null };
   isSelf: boolean;
   canManageStatus: boolean;
 }) {
@@ -40,6 +40,18 @@ export default function MemberRow({
         </div>
         <div className="text-sm" style={{ color: "var(--ch-sub)" }}>
           {member.roleName}
+        </div>
+        <div className="text-xs mt-0.5" style={{ color: "var(--ch-sub)" }}>
+          {member.lastSignInAt
+            ? `Last login: ${new Intl.DateTimeFormat("en-GB", {
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+                timeZone: "Asia/Dubai",
+              }).format(new Date(member.lastSignInAt))} (UAE)`
+            : "Never logged in"}
         </div>
         {error && (
           <div className="text-xs mt-1" style={{ color: "var(--ch-fail)" }}>
