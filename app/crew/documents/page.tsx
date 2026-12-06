@@ -4,13 +4,18 @@ import { getEffectiveAccess, can } from "@/lib/rbac";
 import DocumentsMatrix from "./documents-matrix";
 
 export default async function CrewDocumentsPage() {
+  const T0 = Date.now();
+  const perf: Record<string, number> = {};
+  const mark = (k: string) => { perf[k] = Date.now() - T0; };
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  mark("getUser");
   if (!user) redirect("/login");
 
   const access = await getEffectiveAccess(supabase, user.id);
+  mark("access");
   if (!can(access, "crew.documents.view")) redirect("/");
   const canManage = can(access, "crew.documents.manage");
 
@@ -38,6 +43,7 @@ export default async function CrewDocumentsPage() {
       .range(from, from + CREW_DOCS_PAGE_SIZE - 1);
   async function fetchAllCrewDocuments() {
     const first = await fetchDocPage(0, true);
+    mark("docFirst");
     if (first.error || !first.data) return [] as any[];
     const rows: any[] = [...first.data];
     const total = first.count ?? first.data.length;
@@ -69,8 +75,9 @@ export default async function CrewDocumentsPage() {
         .order("name"),
       supabase.from("offshore_sites").select("id, name").eq("org_id", access.orgId).eq("status", "active").order("name"),
     ]),
-    fetchAllCrewDocuments(),
+    fetchAllCrewDocuments().then((r) => { mark("docs"); return r; }),
   ]);
+  mark("all");
 
   // One cell per (crew_id, document_type_id) — keep only the most recent
   // row for each, matching the "status is always computed from the most
@@ -111,6 +118,7 @@ export default async function CrewDocumentsPage() {
         that record.
       </p>
 
+      <span hidden data-perf={JSON.stringify({ ...perf, docRows: crewDocuments.length })} />
       <DocumentsMatrix
         crew={crew}
         documentTypes={documentTypesRes.data ?? []}
