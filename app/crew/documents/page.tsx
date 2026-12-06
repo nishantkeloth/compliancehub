@@ -22,24 +22,30 @@ export default async function CrewDocumentsPage() {
   // "Not set" simply because their row was older than the cutoff. Page
   // through in batches of 1000 so every row is always included.
   const CREW_DOCS_PAGE_SIZE = 1000;
+  // Fetch the first page together with the total row count, then fetch every
+  // remaining page IN PARALLEL. The old loop asked for one page, waited,
+  // then asked for the next, so N pages cost N full round trips in a row.
+  const DOC_COLUMNS =
+    "id, crew_id, document_type_id, document_number, sponsor, issue_date, expiry_date, entry_date, extension_date, dose_number, reliever_crew_id, notes, custom_fields, created_at";
+  const fetchDocPage = (from: number, withCount: boolean) =>
+    supabase
+      .from("crew_documents")
+      .select(DOC_COLUMNS, withCount ? { count: "exact" } : undefined)
+      .eq("org_id", access.orgId)
+      .eq("is_active", true)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: true }) // stable order so parallel pages never overlap or skip rows
+      .range(from, from + CREW_DOCS_PAGE_SIZE - 1);
   async function fetchAllCrewDocuments() {
-    const rows: any[] = [];
-    let from = 0;
-    for (;;) {
-      const { data, error } = await supabase
-        .from("crew_documents")
-        .select(
-          "id, crew_id, document_type_id, document_number, sponsor, issue_date, expiry_date, entry_date, extension_date, dose_number, reliever_crew_id, notes, custom_fields, created_at"
-        )
-        .eq("org_id", access.orgId)
-        .eq("is_active", true)
-        .order("created_at", { ascending: false })
-        .range(from, from + CREW_DOCS_PAGE_SIZE - 1);
-      if (error || !data) break;
-      rows.push(...data);
-      if (data.length < CREW_DOCS_PAGE_SIZE) break;
-      from += CREW_DOCS_PAGE_SIZE;
-    }
+    const first = await fetchDocPage(0, true);
+    if (first.error || !first.data) return [] as any[];
+    const rows: any[] = [...first.data];
+    const total = first.count ?? first.data.length;
+    if (total <= CREW_DOCS_PAGE_SIZE) return rows;
+    const starts: number[] = [];
+    for (let from = CREW_DOCS_PAGE_SIZE; from < total; from += CREW_DOCS_PAGE_SIZE) starts.push(from);
+    const rest = await Promise.all(starts.map((from) => fetchDocPage(from, false)));
+    for (const r of rest) if (r.data) rows.push(...r.data);
     return rows;
   }
 
