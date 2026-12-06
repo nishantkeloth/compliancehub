@@ -97,6 +97,11 @@ export default function DocumentsMatrix({
   const [docTypeFilter, setDocTypeFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "expiring" | "expired">("all");
   const [popover, setPopover] = useState<{ crewId: string; crewName: string; documentTypeId: string } | null>(null);
+  // Drawing every crew row at once (hundreds of rows x dozens of document
+  // columns) makes the page heavy to render and send. Draw the first batch and
+  // let people reveal more; search / filters still work across everyone.
+  const ROW_BATCH = 40;
+  const [visibleRows, setVisibleRows] = useState(ROW_BATCH);
 
   const setCellOptimistic = (crewId: string, documentTypeId: string, record: CellRecord | null) => {
     setLocalCellMap((prev) => {
@@ -317,7 +322,7 @@ export default function DocumentsMatrix({
                 </td>
               </tr>
             )}
-            {rows.map((c) => (
+            {rows.slice(0, visibleRows).map((c) => (
               <tr key={c.id}>
                 <td
                   className="sticky left-0 z-10 bg-white px-3 py-2 border-b border-r"
@@ -360,6 +365,25 @@ export default function DocumentsMatrix({
           </tbody>
         </table>
       </div>
+      {rows.length > visibleRows && (
+        <div className="flex items-center justify-center gap-3 py-3 text-sm" style={{ color: "var(--ch-sub)" }}>
+          <span>Showing {visibleRows} of {rows.length} crew</span>
+          <button
+            onClick={() => setVisibleRows((n) => n + ROW_BATCH)}
+            className="rounded border px-3 py-1 font-semibold"
+            style={{ borderColor: "var(--ch-line)", color: "var(--ch-navy)" }}
+          >
+            Show {Math.min(ROW_BATCH, rows.length - visibleRows)} more
+          </button>
+          <button
+            onClick={() => setVisibleRows(rows.length)}
+            className="rounded border px-3 py-1 font-semibold"
+            style={{ borderColor: "var(--ch-line)", color: "var(--ch-navy)" }}
+          >
+            Show all
+          </button>
+        </div>
+      )}
 
       {popover && (
         <CellEditor
