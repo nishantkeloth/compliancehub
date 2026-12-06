@@ -42,16 +42,23 @@ export default async function CrewDocumentsPage() {
       .order("id", { ascending: true }) // stable order so parallel pages never overlap or skip rows
       .range(from, from + CREW_DOCS_PAGE_SIZE - 1);
   async function fetchAllCrewDocuments() {
-    const first = await fetchDocPage(0, true);
-    mark("docFirst");
-    if (first.error || !first.data) return [] as any[];
-    const rows: any[] = [...first.data];
-    const total = first.count ?? first.data.length;
-    if (total <= CREW_DOCS_PAGE_SIZE) return rows;
-    const starts: number[] = [];
-    for (let from = CREW_DOCS_PAGE_SIZE; from < total; from += CREW_DOCS_PAGE_SIZE) starts.push(from);
-    const rest = await Promise.all(starts.map((from) => fetchDocPage(from, false)));
-    for (const r of rest) if (r.data) rows.push(...r.data);
+    // No row count (an exact count makes the database touch and permission-check
+    // every row a second time). Instead fetch pages in parallel batches and stop
+    // once a page comes back short.
+    const BATCH = 5;
+    const rows: any[] = [];
+    for (let start = 0; ; start += BATCH * CREW_DOCS_PAGE_SIZE) {
+      const results = await Promise.all(
+        Array.from({ length: BATCH }, (_, i) => fetchDocPage(start + i * CREW_DOCS_PAGE_SIZE, false))
+      );
+      let lastFull = true;
+      for (const r of results) {
+        if (r.error || !r.data) return rows;
+        rows.push(...r.data);
+        lastFull = r.data.length === CREW_DOCS_PAGE_SIZE;
+      }
+      if (!lastFull) break;
+    }
     return rows;
   }
 
