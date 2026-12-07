@@ -1,17 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
-import Link from "next/link";
 import { getEffectiveAccess, can } from "@/lib/rbac";
 import NewCrewForm from "./new-crew-form";
 import IntakePanel from "./intake-panel";
-
-const STATUS_STYLE: Record<string, { bg: string; fg: string }> = {
-  candidate: { bg: "#f3f4f6", fg: "#6b7280" },
-  active: { bg: "var(--ch-pass-bg)", fg: "var(--ch-pass)" },
-  inactive: { bg: "#f3f4f6", fg: "#9ca3af" },
-  suspended: { bg: "#fef3e2", fg: "#b45309" },
-  terminated: { bg: "var(--ch-fail-bg)", fg: "var(--ch-fail)" },
-};
+import CrewList, { type CrewListItem } from "./crew-list";
 
 export default async function CrewProfilesPage({
   searchParams,
@@ -33,27 +25,42 @@ export default async function CrewProfilesPage({
   // crew.manage (see supabase/migrations/0010_ai_crew_intake.sql).
   const canIntake = canManage && can(access, "crew.matrix.manage");
 
-  let query = supabase
-    .from("crew_profiles")
-    .select("id, crew_code, employee_code, full_name, employment_status, nationality, availability_date, photo_url, job_roles(name)")
-    .eq("org_id", access.orgId)
-    .order("full_name");
-
-  if (q?.trim()) {
-    query = query.or(`full_name.ilike.%${q.trim()}%,employee_code.ilike.%${q.trim()}%`);
+  // Load the whole register once; searching/filtering then happens live in
+  // the browser (crew-list.tsx) as the user types. Paged because PostgREST
+  // caps a single response at 1000 rows.
+  const crewRows: any[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data } = await supabase
+      .from("crew_profiles")
+      .select("id, crew_code, employee_code, full_name, employment_status, nationality, availability_date, photo_url, job_roles(name)")
+      .eq("org_id", access.orgId)
+      .order("full_name")
+      .order("id")
+      .range(from, from + 999);
+    if (!data) break;
+    crewRows.push(...data);
+    if (data.length < 1000) break;
   }
-  if (status?.trim()) {
-    query = query.eq("employment_status", status.trim());
-  }
-
-  const { data: crew } = await query;
+  const crewItems: CrewListItem[] = crewRows.map((c: any) => {
+    const role = Array.isArray(c.job_roles) ? c.job_roles[0] : c.job_roles;
+    return {
+      id: c.id,
+      crew_code: c.crew_code,
+      employee_code: c.employee_code,
+      full_name: c.full_name,
+      employment_status: c.employment_status,
+      nationality: c.nationality,
+      availability_date: c.availability_date,
+      photo_url: c.photo_url,
+      role_name: role?.name ?? null,
+    };
+  });
 
   // Org-wide headcount, independent of the search/status filter above —
   // a head=true count-only query so it stays cheap as the register
   // grows. Deliberately unfiltered: this badge answers "how many crew do
   // we have", not "how many rows are on screen" (the filtered list below
   // already answers that one).
-  const isFiltered = !!(q?.trim() || status?.trim());
   const [jobRolesRes, totalCountRes] = await Promise.all([
     supabase.from("job_roles").select("id, name").eq("org_id", access.orgId).eq("is_active", true).order("name"),
     supabase.from("crew_profiles").select("id", { count: "exact", head: true }).eq("org_id", access.orgId),
@@ -70,89 +77,7 @@ export default async function CrewProfilesPage({
       <div className="flex items-start gap-2 flex-wrap">
         {canManage && <NewCrewForm jobRoles={jobRolesRes.data ?? []} />}
         {canManage && canIntake && <IntakePanel />}
-        <span
-          className="text-xs font-semibold px-3 py-1.5 rounded-full border"
-          style={{ borderColor: "var(--ch-line)", color: "var(--ch-navy)", background: "var(--ch-pass-bg, #f3f4f6)" }}
-        >
-          {totalCrew} crew member{totalCrew === 1 ? "" : "s"}
-          {isFiltered && ` · ${(crew ?? []).length} matching filter`}
-        </span>
-      </div>
-
-      <form method="get" className="flex items-center gap-2 flex-wrap mt-5 mb-4">
-        <input
-          type="text"
-          name="q"
-          defaultValue={q ?? ""}
-          placeholder="Search by name or employee code"
-          className="border rounded-lg px-3 py-2 text-sm flex-1 min-w-[200px]"
-          style={{ borderColor: "var(--ch-line)" }}
-        />
-        <select
-          name="status"
-          defaultValue={status ?? ""}
-          className="border rounded-lg px-3 py-2 text-sm"
-          style={{ borderColor: "var(--ch-line)" }}
-        >
-          <option value="">All statuses</option>
-          <option value="candidate">Candidate</option>
-          <option value="active">Active</option>
-          <option value="inactive">Inactive</option>
-          <option value="suspended">Suspended</option>
-          <option value="terminated">Terminated</option>
-        </select>
-        <button type="submit" className="rounded-lg px-4 py-2 text-sm font-semibold border" style={{ borderColor: "var(--ch-line)" }}>
-          Filter
-        </button>
-        {(q || status) && (
-          <Link href="/crew/profiles" className="text-xs" style={{ color: "var(--ch-sub)" }}>
-            Clear
-          </Link>
-        )}
-      </form>
-
-      <div className="space-y-2">
-        {(crew ?? []).length === 0 && (
-          <div className="text-sm" style={{ color: "var(--ch-sub)" }}>No crew profiles match.</div>
-        )}
-        {(crew ?? []).map((c: any) => {
-          const role = Array.isArray(c.job_roles) ? c.job_roles[0] : c.job_roles;
-          const tone = STATUS_STYLE[c.employment_status] ?? STATUS_STYLE.candidate;
-          return (
-            <Link
-              key={c.id}
-              href={`/crew/profiles/${c.id}`}
-              className="block bg-white border rounded-xl p-4 hover:shadow-sm transition"
-              style={{ borderColor: "var(--ch-line)" }}
-            >
-              <div className="flex items-center justify-between gap-3 flex-wrap">
-                <div className="flex items-center gap-3">
-                  {c.photo_url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={c.photo_url} alt="" className="w-9 h-9 rounded-full object-cover border flex-shrink-0" style={{ borderColor: "var(--ch-line)" }} />
-                  ) : null}
-                  <div>
-                    <div className="font-semibold text-sm" style={{ color: "var(--ch-ink)" }}>
-                      {c.full_name}
-                      {c.crew_code && <span className="text-xs ml-2 font-mono" style={{ color: "var(--ch-navy)" }}>{c.crew_code}</span>}
-                      {c.employee_code && <span className="text-xs ml-2" style={{ color: "var(--ch-sub)" }}>{c.employee_code}</span>}
-                    </div>
-                    <div className="text-xs mt-0.5" style={{ color: "var(--ch-sub)" }}>
-                      {role?.name ?? "No role set"} {c.nationality ? `· ${c.nationality}` : ""}
-                      {c.availability_date ? ` · Available ${c.availability_date}` : ""}
-                    </div>
-                  </div>
-                </div>
-                <span
-                  className="text-xs font-semibold px-2 py-1 rounded-full uppercase tracking-wide"
-                  style={{ background: tone.bg, color: tone.fg }}
-                >
-                  {c.employment_status}
-                </span>
-              </div>
-            </Link>
-          );
-        })}
+        <CrewList crew={crewItems} initialQuery={q?.trim() ?? ""} initialStatus={status?.trim() ?? ""} totalCrew={totalCrew} />
       </div>
     </>
   );
