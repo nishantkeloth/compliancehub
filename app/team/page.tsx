@@ -19,7 +19,7 @@ export default async function TeamPage() {
 
   const { data: members } = await supabase
     .from("profiles")
-    .select("id, full_name, status, roles(name)")
+    .select("id, full_name, status, role_id, roles(name)")
     .eq("org_id", access.orgId)
     .order("full_name");
 
@@ -51,6 +51,7 @@ export default async function TeamPage() {
 
   const canInvite = can(access, "team.invite");
   const canManageStatus = can(access, "team.manage_status");
+  const canChangeRole = can(access, "team.manage_roles");
 
   return (
     <>
@@ -76,9 +77,11 @@ export default async function TeamPage() {
         {(members ?? []).map((m: any) => (
           <MemberRow
             key={m.id}
-            member={{ id: m.id, full_name: m.full_name, status: m.status, roleName: m.roles?.name ?? "—", lastSignInAt: lastSignIn.get(m.id) ?? null }}
+            member={{ id: m.id, full_name: m.full_name, status: m.status, roleId: m.role_id ?? null, roleName: m.roles?.name ?? "—", lastSignInAt: lastSignIn.get(m.id) ?? null }}
             isSelf={m.id === user.id}
             canManageStatus={canManageStatus}
+            canChangeRole={canChangeRole}
+            roles={roles ?? []}
           />
         ))}
       </div>

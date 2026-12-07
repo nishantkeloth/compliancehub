@@ -162,3 +162,48 @@ export async function setUserStatus(userId: string, status: "active" | "inactive
   revalidatePath("/team");
   return { error: null };
 }
+
+export async function setUserRole(userId: string, roleId: string) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Not authenticated." };
+  if (userId === user.id) return { error: "You can't change your own role." };
+
+  const access = await getEffectiveAccess(supabase, user.id);
+  if (!can(access, "team.manage_roles") || !access.orgId) {
+    return { error: "You don't have permission to change roles." };
+  }
+
+  // Both the person and the role must belong to the caller's own company.
+  const { data: target } = await supabase
+    .from("profiles")
+    .select("org_id, role_id")
+    .eq("id", userId)
+    .single();
+  if (!target || target.org_id !== access.orgId) {
+    return { error: "That user isn't in your company." };
+  }
+  const { data: roleRow } = await supabase.from("roles").select("id, org_id").eq("id", roleId).single();
+  if (!roleRow || roleRow.org_id !== access.orgId) {
+    return { error: "Choose a valid role." };
+  }
+  if (target.role_id === roleId) return { error: null };
+
+  const admin = createAdminClient();
+  const { error } = await admin.from("profiles").update({ role_id: roleId }).eq("id", userId);
+  if (error) return { error: error.message };
+
+  await admin.from("admin_audit_log").insert({
+    actor_id: user.id,
+    org_id: access.orgId,
+    action: "user.change_role",
+    target_type: "user",
+    target_id: userId,
+    details: { from_role_id: target.role_id, to_role_id: roleId },
+  });
+
+  revalidatePath("/team");
+  return { error: null };
+}
