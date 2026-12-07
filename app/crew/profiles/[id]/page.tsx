@@ -10,10 +10,24 @@ const BASE_FIELDS =
 
 export default async function CrewProfileDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ returnTo?: string }>;
 }) {
   const { id } = await params;
+  // "Back to Crew Matrix" — set when the user arrived from a matrix's
+  // Staffing Plan. Only a same-site path inside /crew/matrices/ is accepted
+  // (never an external URL).
+  const { returnTo: rawReturnTo } = await searchParams;
+  const returnTo =
+    rawReturnTo &&
+    rawReturnTo.startsWith("/crew/matrices/") &&
+    !rawReturnTo.startsWith("//") &&
+    !rawReturnTo.includes("\\") &&
+    !/[\r\n]/.test(rawReturnTo)
+      ? rawReturnTo
+      : null;
   const supabase = await createClient();
   const {
     data: { user },
@@ -253,6 +267,21 @@ export default async function CrewProfileDetailPage({
 
   return (
     <>
+      {returnTo && (
+        <div
+          className="flex items-center justify-between gap-3 flex-wrap rounded-lg border px-3 py-2 mb-3 text-sm"
+          style={{ background: "#eff6ff", borderColor: "#bfdbfe", color: "#1e3a8a" }}
+        >
+          <span>Opened from the Crew Matrix — upload or fix documents, then go back.</span>
+          <Link
+            href={returnTo}
+            className="font-semibold rounded-lg px-3 py-1.5 text-white"
+            style={{ background: "var(--ch-navy)" }}
+          >
+            ‹ Back to Crew Matrix
+          </Link>
+        </div>
+      )}
       <Link href="/crew/profiles" className="text-sm hover:underline" style={{ color: "var(--ch-navy)" }}>
         ‹ All crew
       </Link>

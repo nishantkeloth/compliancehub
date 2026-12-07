@@ -49,7 +49,8 @@
 // email delivery) this does not attempt to replace.
 
 import { useEffect, useState, type CSSProperties } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import type { Line, DocTypeRef } from "./lines-editor";
 import { DOCUMENT_STATUS_COLORS } from "@/lib/document-status";
 import { assignCandidateToMatrix, unassignCandidateFromMatrix, reserveCandidateForLine, unreserveCandidate } from "./staffing-actions";
@@ -263,6 +264,21 @@ export default function StaffingPlanView({
   // on-screen rows on every keystroke; clearing it, or switching to the
   // Assigned view, shows everyone again.
   const [candidateSearch, setCandidateSearch] = useState("");
+  // Remembered per matrix for this browser tab, so coming back from a crew
+  // profile (name link → upload → Back) lands on the same filtered list.
+  const searchKey = `staffing-search:${crewMatrixId}`;
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem(searchKey);
+      if (saved) setCandidateSearch(saved);
+    } catch {}
+  }, [searchKey]);
+  useEffect(() => {
+    try {
+      if (candidateSearch) sessionStorage.setItem(searchKey, candidateSearch);
+      else sessionStorage.removeItem(searchKey);
+    } catch {}
+  }, [candidateSearch, searchKey]);
   const [timelineOpen, setTimelineOpen] = useState(true);
   // Auto assign — see runAutoAssign below (defined after canEditRoster/
   // readOnlyStaffing are computed, since it needs both).
@@ -1097,6 +1113,13 @@ function CandidateRow({
   // reason on hover) when it is. See StaffingCrew.rosterChangeNote's
   // comment in lib/staffing-plan-shared.ts for exactly what sets it.
   const changed = !!person.rosterChangeNote;
+  // Crew name → that person's profile on the Documents tab. returnTo is
+  // this exact page (same matrix, same Assigned/Available/Other Location
+  // tab) so the profile's "Back to Crew Matrix" button lands right back here.
+  const pathname = usePathname();
+  const currentSearch = useSearchParams().toString();
+  const returnTo = pathname + (currentSearch ? `?${currentSearch}` : "");
+  const profileHref = `/crew/profiles/${person.crew_id}?tab=documents&returnTo=${encodeURIComponent(returnTo)}`;
   return (
     <tr className="border-t" style={{ borderColor: "var(--ch-line)" }}>
       <td className="px-3 py-2 whitespace-nowrap">
@@ -1122,7 +1145,14 @@ function CandidateRow({
               {completeness}%
             </span>
           )}
-          <span className="font-semibold" style={{ color: "var(--ch-ink)" }}>{person.full_name}</span>
+          <Link
+            href={profileHref}
+            className="font-semibold hover:underline"
+            style={{ color: "var(--ch-navy)" }}
+            title="Open this crew member's Documents (upload / fix), then come straight back here"
+          >
+            {person.full_name}
+          </Link>
         </div>
         {showTrafficLight && changed && (
           <div className="text-[10px] mt-0.5" style={{ color: "#b45309" }}>{person.rosterChangeNote}</div>
