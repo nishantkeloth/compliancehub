@@ -259,6 +259,10 @@ export default function StaffingPlanView({
     router.replace(`/crew/matrices/${crewMatrixId}${qs ? `?${qs}` : ""}`, { scroll: false });
   };
   const [exporting, setExporting] = useState(false);
+  // Live candidate search (Available / Other Location views) — filters the
+  // on-screen rows on every keystroke; clearing it, or switching to the
+  // Assigned view, shows everyone again.
+  const [candidateSearch, setCandidateSearch] = useState("");
   const [timelineOpen, setTimelineOpen] = useState(true);
   // Auto assign — see runAutoAssign below (defined after canEditRoster/
   // readOnlyStaffing are computed, since it needs both).
@@ -356,6 +360,23 @@ export default function StaffingPlanView({
         ? localCandidateCrew
         : []
       : localCandidateCrew.filter((c) => (view === "available" ? sameRegion(c.current_location, matrixRegion) : !sameRegion(c.current_location, matrixRegion)));
+
+  // Live candidate search: every word typed must match somewhere on the
+  // person — name, nationality, current location or any document number.
+  const searchTerms = isCandidateView ? candidateSearch.trim().toLowerCase().split(/\s+/).filter(Boolean) : [];
+  const matchesSearch = (person: (typeof activeCrew)[number]) => {
+    const hay = [
+      person.full_name,
+      person.nationality,
+      person.current_location,
+      ...Object.values(person.documents).map((d) => d.document_number),
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+    return searchTerms.every((t) => hay.includes(t));
+  };
+  const searchMatchCount = searchTerms.length > 0 ? activeCrew.filter(matchesSearch).length : 0;
 
   // Phase 17 (revised) — crew_assignments rows aren't scoped to a specific
   // matrix or version at all (they're keyed by crew_id + offshore_site_id,
@@ -635,6 +656,19 @@ export default function StaffingPlanView({
             ))}
           </div>
         )}
+        {candidateCrew !== undefined && isCandidateView && (
+          <div className="relative">
+            <input
+              type="search"
+              value={candidateSearch}
+              onChange={(e) => setCandidateSearch(e.target.value)}
+              placeholder="Search candidates — name, nationality, location, document no."
+              aria-label="Search candidates"
+              className="text-xs border rounded-lg px-3 py-1.5 w-72 max-w-full"
+              style={{ borderColor: "var(--ch-line)" }}
+            />
+          </div>
+        )}
         {view === "assigned" && canMobilize && (matrixStatus === "approved" || matrixStatus === "active") && (
           <InitiateMobilization
             crewMatrixId={crewMatrixId}
@@ -705,6 +739,11 @@ export default function StaffingPlanView({
         <span className="font-semibold" style={{ color: "var(--ch-fail)" }}>*</span> marks a document that&apos;s mandatory for that rank.
       </div>
       <div className="space-y-4">
+        {searchTerms.length > 0 && searchMatchCount === 0 && (
+          <div className="text-sm px-1" style={{ color: "var(--ch-sub)" }}>
+            No candidates match “{candidateSearch.trim()}”.
+          </div>
+        )}
         {orderedLines.map((line) => {
           const requiredDocTypeIds = new Set(line.documents.map((d) => d.document_type_id));
           const mandatoryDocTypeIds = new Set(line.documents.filter((d) => d.is_mandatory).map((d) => d.document_type_id));
@@ -731,6 +770,7 @@ export default function StaffingPlanView({
           let rows: CrewRow[] = activeCrew
             .filter((c) => c.job_role_id === line.job_role_id)
             .map((c) => ({ person: c, completeness: computeCompleteness(line.documents, documentTypes, c.documents) }));
+          if (searchTerms.length > 0) rows = rows.filter(({ person }) => matchesSearch(person));
           rows = isCandidateView
             ? [...rows].sort((a, b) => b.completeness - a.completeness || a.person.full_name.localeCompare(b.person.full_name))
             : [...rows].sort((a, b) => a.person.full_name.localeCompare(b.person.full_name));
@@ -742,6 +782,10 @@ export default function StaffingPlanView({
             .filter((c) => c.job_role_id === line.job_role_id)
             .map((c) => ({ crew_id: c.crew_id, full_name: c.full_name }))
             .sort((a, b) => a.full_name.localeCompare(b.full_name));
+
+          // While searching, hide ranks with no match instead of listing a
+          // row of "none available" cards.
+          if (searchTerms.length > 0 && rows.length === 0) return null;
 
           return (
             <StaffingLineCard
