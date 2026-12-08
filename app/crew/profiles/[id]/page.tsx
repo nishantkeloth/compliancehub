@@ -17,12 +17,12 @@ export default async function CrewProfileDetailPage({
 }) {
   const { id } = await params;
   // "Back to Crew Matrix" — set when the user arrived from a matrix's
-  // Staffing Plan. Only a same-site path inside /crew/matrices/ is accepted
+  // Staffing Plan or Crew Documents. Only a same-site path inside /crew/matrices/ (or /crew/documents) is accepted
   // (never an external URL).
   const { returnTo: rawReturnTo } = await searchParams;
   const returnTo =
     rawReturnTo &&
-    rawReturnTo.startsWith("/crew/matrices/") &&
+    (rawReturnTo.startsWith("/crew/matrices/") || rawReturnTo === "/crew/documents") &&
     !rawReturnTo.startsWith("//") &&
     !rawReturnTo.includes("\\") &&
     !/[\r\n]/.test(rawReturnTo)
@@ -272,13 +272,13 @@ export default async function CrewProfileDetailPage({
           className="flex items-center justify-between gap-3 flex-wrap rounded-lg border px-3 py-2 mb-3 text-sm"
           style={{ background: "#eff6ff", borderColor: "#bfdbfe", color: "#1e3a8a" }}
         >
-          <span>Opened from the Crew Matrix — upload or fix documents, then go back.</span>
+          <span>Opened from {returnTo === "/crew/documents" ? "Crew Documents" : "the Crew Matrix"} — upload or fix documents, then go back.</span>
           <Link
             href={returnTo}
             className="font-semibold rounded-lg px-3 py-1.5 text-white"
             style={{ background: "var(--ch-navy)" }}
           >
-            ‹ Back to Crew Matrix
+            {returnTo === "/crew/documents" ? "‹ Back to Crew Documents" : "‹ Back to Crew Matrix"}
           </Link>
         </div>
       )}

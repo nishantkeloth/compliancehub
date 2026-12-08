@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createCrewDocument, updateCrewDocument } from "../profiles/actions";
 import { computeDocumentStatus, DOCUMENT_STATUS_COLORS, DOCUMENT_STATUS_LABELS, type DocumentStatus } from "@/lib/document-status";
@@ -102,6 +103,36 @@ export default function DocumentsMatrix({
   // let people reveal more; search / filters still work across everyone.
   const ROW_BATCH = 40;
   const [visibleRows, setVisibleRows] = useState(ROW_BATCH);
+
+  // Filters survive the round trip to a crew profile (name link → upload →
+  // Back to Crew Documents): saved in this browser tab, restored on return.
+  const FILTER_KEY = "crew-documents-filters";
+  const [filtersRestored, setFiltersRestored] = useState(false);
+  useEffect(() => {
+    try {
+      // Only restore when coming back from a crew profile opened via a name
+      // link here (flag set on click below) — a fresh visit starts unfiltered.
+      const cameBack = sessionStorage.getItem(FILTER_KEY + ":return") === "1";
+      sessionStorage.removeItem(FILTER_KEY + ":return");
+      const raw = cameBack ? sessionStorage.getItem(FILTER_KEY) : null;
+      if (raw) {
+        const f = JSON.parse(raw);
+        if (typeof f.search === "string") setSearch(f.search);
+        if (typeof f.siteFilter === "string") setSiteFilter(f.siteFilter);
+        if (typeof f.roleFilter === "string") setRoleFilter(f.roleFilter);
+        if (typeof f.docTypeFilter === "string") setDocTypeFilter(f.docTypeFilter);
+        if (f.statusFilter === "all" || f.statusFilter === "expiring" || f.statusFilter === "expired") setStatusFilter(f.statusFilter);
+        if (typeof f.visibleRows === "number" && f.visibleRows >= ROW_BATCH) setVisibleRows(f.visibleRows);
+      }
+    } catch {}
+    setFiltersRestored(true);
+  }, []);
+  useEffect(() => {
+    if (!filtersRestored) return;
+    try {
+      sessionStorage.setItem(FILTER_KEY, JSON.stringify({ search, siteFilter, roleFilter, docTypeFilter, statusFilter, visibleRows }));
+    } catch {}
+  }, [filtersRestored, search, siteFilter, roleFilter, docTypeFilter, statusFilter, visibleRows]);
 
   const setCellOptimistic = (crewId: string, documentTypeId: string, record: CellRecord | null) => {
     setLocalCellMap((prev) => {
@@ -328,7 +359,19 @@ export default function DocumentsMatrix({
                   className="sticky left-0 z-10 bg-white px-3 py-2 border-b border-r"
                   style={{ borderColor: "var(--ch-line)" }}
                 >
-                  <div className="font-semibold" style={{ color: "var(--ch-ink)" }}>{c.fullName}</div>
+                  <Link
+                    href={`/crew/profiles/${c.id}?tab=documents&returnTo=${encodeURIComponent("/crew/documents")}`}
+                    onClick={() => {
+                      try {
+                        sessionStorage.setItem(FILTER_KEY + ":return", "1");
+                      } catch {}
+                    }}
+                    className="font-semibold hover:underline"
+                    style={{ color: "var(--ch-ink)" }}
+                    title="Open this crew member's Documents (upload / fix), then come straight back here"
+                  >
+                    {c.fullName}
+                  </Link>
                   <div className="text-xs" style={{ color: "var(--ch-sub)" }}>
                     {c.roleName ?? "—"}{c.siteName ? ` · ${c.siteName}` : ""}
                   </div>
