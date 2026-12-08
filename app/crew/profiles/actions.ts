@@ -979,3 +979,33 @@ export async function getCrewDocumentFileUrl(versionId: string) {
   if (signErr || !signed) return { error: signErr?.message ?? "Could not generate a link." };
   return { url: signed.signedUrl };
 }
+
+// Profile photo upload (JPG / PNG / WebP, up to 5 MB). Stored in the public
+// crew-photos bucket under <org>/<crew>/…, then written to photo_url so it
+// shows everywhere the photo is rendered.
+export async function uploadCrewPhoto(crewId: string, formData: FormData) {
+  const { supabase, access, userId } = await requireCrewManage();
+  const file = formData.get("photo");
+  if (!(file instanceof File) || file.size === 0) return { error: "Choose a photo to upload.", url: null };
+  const allowed: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+  const ext = allowed[file.type];
+  if (!ext) return { error: "Photo must be a JPG, PNG or WebP image.", url: null };
+  if (file.size > 5 * 1024 * 1024) return { error: "Photo is too large — keep it under 5 MB.", url: null };
+
+  const { data: crew } = await supabase.from("crew_profiles").select("id, org_id").eq("id", crewId).single();
+  if (!crew || crew.org_id !== access.orgId) return { error: "That crew member isn't in your company.", url: null };
+
+  const path = `${access.orgId}/${crewId}/${crypto.randomUUID()}.${ext}`;
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const { error: upErr } = await supabase.storage.from("crew-photos").upload(path, bytes, { contentType: file.type });
+  if (upErr) return { error: `Upload failed: ${upErr.message}`, url: null };
+
+  const { data: pub } = supabase.storage.from("crew-photos").getPublicUrl(path);
+  const url = pub.publicUrl;
+  const { error: updErr } = await supabase.from("crew_profiles").update({ photo_url: url, updated_by: userId }).eq("id", crewId);
+  if (updErr) return { error: updErr.message, url: null };
+
+  revalidateDetail(crewId);
+  revalidatePath("/crew/profiles");
+  return { error: null, url };
+}

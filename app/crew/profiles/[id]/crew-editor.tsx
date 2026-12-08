@@ -26,6 +26,7 @@ import {
   getCrewDocumentVersions,
   getCrewDocumentFileUrl,
 } from "../actions";
+import { uploadCrewPhoto } from "../actions";
 import { extractCrewDocumentFields, type DocumentReadResult } from "../document-ai-actions";
 import {
   createDocumentUploadLink,
@@ -210,10 +211,15 @@ function SummaryPanel({ crew, jobRoles, assignments }: { crew: Crew; jobRoles: R
       style={{ borderColor: "var(--ch-line)" }}
     >
       <div
-        className="w-16 h-16 xl:w-20 xl:h-20 rounded-full flex items-center justify-center font-extrabold text-xl shrink-0"
+        className="w-16 h-16 xl:w-20 xl:h-20 rounded-full flex items-center justify-center font-extrabold text-xl shrink-0 overflow-hidden"
         style={{ background: "var(--ch-navy-soft)", color: "var(--ch-navy)" }}
       >
-        {initials}
+        {crew.photo_url ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={crew.photo_url} alt="" className="w-full h-full rounded-full object-cover" />
+        ) : (
+          initials
+        )}
       </div>
       <div className="min-w-0 xl:w-full">
         <div className="font-bold text-base truncate" style={{ color: "var(--ch-ink)" }}>{crew.full_name}</div>
@@ -468,6 +474,24 @@ function GeneralForm({
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [, startTransition] = useTransition();
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+
+  const onPhotoPicked = async (file: File | undefined) => {
+    if (!file) return;
+    setPhotoError(null);
+    setPhotoBusy(true);
+    const fd = new FormData();
+    fd.set("photo", file);
+    const res = await uploadCrewPhoto(crew.id, fd);
+    setPhotoBusy(false);
+    if (res.error || !res.url) {
+      setPhotoError(res.error ?? "Upload failed.");
+      return;
+    }
+    setPhotoUrl(res.url);
+    onSaved();
+  };
 
   const save = () => {
     if (!fullName.trim()) return;
@@ -550,10 +574,39 @@ function GeneralForm({
           // eslint-disable-next-line @next/next/no-img-element
           <img src={photoUrl.trim()} alt="Profile photo" className="w-12 h-12 rounded-lg object-cover border flex-shrink-0" style={{ borderColor: "var(--ch-line)" }} />
         ) : null}
-        <label className={`${lbl} w-full`} style={lblStyle}>
-          Photo URL (optional)
-          <input className={`${inputCls} w-full mt-1`} style={inputStyle} value={photoUrl} onChange={(e) => { setPhotoUrl(e.target.value); setSaved(false); }} disabled={disabled} />
-        </label>
+        <div className="w-full">
+          <div className={lbl} style={lblStyle}>Photo</div>
+          <div className="flex items-center gap-2 mt-1 flex-wrap">
+            <label
+              className="text-xs font-semibold border rounded-lg px-3 py-2 cursor-pointer"
+              style={{ borderColor: "var(--ch-line)", color: "var(--ch-navy)", opacity: disabled || photoBusy ? 0.5 : 1 }}
+            >
+              {photoBusy ? "Uploading…" : photoUrl.trim() ? "Change photo" : "Upload photo"}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                disabled={disabled || photoBusy}
+                onChange={(e) => {
+                  void onPhotoPicked(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+            <input
+              className={`${inputCls} flex-1 min-w-[200px]`}
+              style={inputStyle}
+              placeholder="…or paste a photo URL"
+              value={photoUrl}
+              onChange={(e) => { setPhotoUrl(e.target.value); setSaved(false); }}
+              disabled={disabled}
+            />
+          </div>
+          {photoError && (
+            <div className="text-xs mt-1" style={{ color: "var(--ch-fail)" }}>{photoError}</div>
+          )}
+          <div className="text-[11px] mt-1" style={{ color: "var(--ch-sub)" }}>JPG, PNG or WebP, up to 5 MB.</div>
+        </div>
       </div>
 
       <div className={labelCls} style={labelStyle}>Personal</div>
