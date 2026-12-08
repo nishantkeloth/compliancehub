@@ -115,6 +115,7 @@ export async function updateCrewProfile(id: string, formData: FormData) {
       home_country: optStr(formData, "homeCountry"),
       current_location: optStr(formData, "currentLocation"),
       nearest_airport: optStr(formData, "nearestAirport"),
+      address: optStr(formData, "address"),
       primary_job_role_id: optStr(formData, "primaryJobRoleId"),
       employment_type: optStr(formData, "employmentType"),
       joining_date: optStr(formData, "joiningDate"),

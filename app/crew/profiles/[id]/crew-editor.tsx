@@ -60,6 +60,7 @@ type Crew = {
   home_country: string | null;
   current_location: string | null;
   nearest_airport: string | null;
+  address: string | null;
   primary_job_role_id: string | null;
   employment_type: string | null;
   joining_date: string | null;
@@ -464,6 +465,7 @@ function GeneralForm({
   const [homeCountry, setHomeCountry] = useState(crew.home_country ?? "");
   const [currentLocation, setCurrentLocation] = useState(crew.current_location ?? "");
   const [nearestAirport, setNearestAirport] = useState(crew.nearest_airport ?? "");
+  const [address, setAddress] = useState(crew.address ?? "");
   const [primaryJobRoleId, setPrimaryJobRoleId] = useState(crew.primary_job_role_id ?? "");
   const [employmentType, setEmploymentType] = useState(crew.employment_type ?? "");
   const [joiningDate, setJoiningDate] = useState(crew.joining_date ?? "");
@@ -509,6 +511,7 @@ function GeneralForm({
     fd.set("homeCountry", homeCountry.trim());
     fd.set("currentLocation", currentLocation.trim());
     fd.set("nearestAirport", nearestAirport.trim());
+    fd.set("address", address.trim());
     fd.set("primaryJobRoleId", primaryJobRoleId);
     fd.set("employmentType", employmentType);
     fd.set("joiningDate", joiningDate);
@@ -701,6 +704,20 @@ function GeneralForm({
         <label className={lbl} style={lblStyle}>
           Nearest airport
           <input className={`${inputCls} w-full mt-1`} style={inputStyle} value={nearestAirport} onChange={(e) => { setNearestAirport(e.target.value); setSaved(false); }} disabled={disabled} />
+        </label>
+      </div>
+      <div className="mb-3">
+        <label className={lbl} style={lblStyle}>
+          Address
+          <textarea
+            className={`${inputCls} w-full mt-1`}
+            style={inputStyle}
+            rows={3}
+            placeholder="House / street, city, state / province, postal code, country"
+            value={address}
+            onChange={(e) => { setAddress(e.target.value); setSaved(false); }}
+            disabled={disabled}
+          />
         </label>
       </div>
 
