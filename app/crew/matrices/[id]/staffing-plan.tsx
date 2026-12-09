@@ -941,7 +941,9 @@ function StaffingLineCard({
           <table className="text-xs border-collapse w-full">
             <thead>
               <tr>
-                <th rowSpan={3} className="text-left font-semibold px-3 py-2 whitespace-nowrap align-bottom" style={{ color: "var(--ch-sub)", background: "var(--ch-paper)" }}>Name</th>
+                {/* Name stays pinned to the left while the document columns scroll
+                    sideways, so you always know whose row you're reading. */}
+                <th rowSpan={3} className="sticky left-0 z-20 text-left font-semibold px-3 py-2 whitespace-nowrap align-bottom border-r" style={{ color: "var(--ch-sub)", background: "var(--ch-paper)", borderColor: "var(--ch-line)" }}>Name</th>
                 <th rowSpan={3} className="text-left font-semibold px-3 py-2 whitespace-nowrap align-bottom" style={{ color: "var(--ch-sub)", background: "var(--ch-paper)" }}>Nationality</th>
                 {view === "assigned" && (
                   <>
@@ -1122,7 +1124,7 @@ function CandidateRow({
   const profileHref = `/crew/profiles/${person.crew_id}?tab=documents&returnTo=${encodeURIComponent(returnTo)}`;
   return (
     <tr className="border-t" style={{ borderColor: "var(--ch-line)" }}>
-      <td className="px-3 py-2 whitespace-nowrap">
+      <td className="sticky left-0 z-10 bg-white px-3 py-2 whitespace-nowrap border-r" style={{ borderColor: "var(--ch-line)" }}>
         <div className="flex items-center gap-1.5">
           {showTrafficLight && (
             <span
